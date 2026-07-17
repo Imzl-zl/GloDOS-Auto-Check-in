@@ -26,6 +26,7 @@ Edge 同理：`edge://extensions/`。
   - 服务端 `Checkin! Get N Day` → 通知「签到成功」
   - 服务端 `Please Try Tomorrow` → 通知「今日已签到」（不是成功）
   - 未登录 / 网络错误 → 通知「签到失败」
+- 弹窗显示 **本次积分** / **总积分**（来自签到响应 `list[0].change` / `balance`）
 - **不会**读取或保存你的 Cookie 字符串；请求走浏览器会话
 
 ## 权限

@@ -2,6 +2,8 @@ import { badgeCopy } from "./response.js";
 
 const badgeEl = document.getElementById("badge");
 const timeEl = document.getElementById("time");
+const changeEl = document.getElementById("change");
+const balanceEl = document.getElementById("balance");
 const messageEl = document.getElementById("message");
 const btn = document.getElementById("checkinBtn");
 const footerEl = document.getElementById("footer");
@@ -13,6 +15,14 @@ function formatTime(iso) {
   } catch {
     return iso;
   }
+}
+
+function prettyNumber(n) {
+  if (n == null || n === "") return "—";
+  const num = Number(n);
+  if (!Number.isFinite(num)) return String(n);
+  if (Number.isInteger(num)) return String(num);
+  return String(num).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
 }
 
 function normalizeResult(lastResult) {
@@ -38,6 +48,8 @@ function renderResult(lastResult, settings) {
     badgeEl.textContent = "未知";
     badgeEl.className = "badge muted";
     timeEl.textContent = "—";
+    changeEl.textContent = "—";
+    balanceEl.textContent = "—";
     messageEl.textContent = "尚未签到";
     return;
   }
@@ -46,6 +58,9 @@ function renderResult(lastResult, settings) {
   badgeEl.textContent = badge.text;
   badgeEl.className = `badge ${badge.className}`;
   timeEl.textContent = formatTime(result.at);
+  changeEl.textContent =
+    result.points?.change != null ? `+${prettyNumber(result.points.change)}` : "—";
+  balanceEl.textContent = prettyNumber(result.points?.balance);
   messageEl.textContent = result.message || "—";
 }
 

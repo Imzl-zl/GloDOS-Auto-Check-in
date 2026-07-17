@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { interpretResponse, notificationCopy, badgeCopy } from "../extension/response.js";
+import {
+  interpretResponse,
+  notificationCopy,
+  badgeCopy,
+  extractPoints,
+  withPointsMessage,
+} from "../extension/response.js";
 
 function test(name, fn) {
   try {
@@ -78,4 +84,81 @@ test("badge copy uses 今日已签 not 成功", () => {
   assert.equal(badgeCopy({ status: "success", ok: true }).className, "ok");
   assert.equal(badgeCopy({ status: "error", ok: false }).text, "失败");
   assert.equal(badgeCopy({ status: "error", ok: false }).className, "fail");
+});
+
+test("extracts change and balance from checkin list[0]", () => {
+  const points = extractPoints({
+    code: 1,
+    message: "Please Try Tomorrow",
+    list: [
+      {
+        change: "1.00000000",
+        balance: "5.0000000000000000",
+        business: "system:checkin:2022-01-25",
+      },
+      {
+        change: "2.00000000",
+        balance: "4.0000000000000000",
+      },
+    ],
+  });
+  assert.equal(points.change, 1);
+  assert.equal(points.balance, 5);
+});
+
+test("extractPoints tolerates missing list", () => {
+  assert.deepEqual(extractPoints({ message: "Checkin! Get 1 Day" }), {
+    change: null,
+    balance: null,
+  });
+  assert.deepEqual(extractPoints(null), { change: null, balance: null });
+});
+
+test("extractPoints can read total from points API payload", () => {
+  assert.equal(extractPoints({ data: { points: 12.5 } }).balance, 12.5);
+  assert.equal(extractPoints({ points: 9 }).balance, 9);
+  assert.equal(
+    extractPoints({
+      list: [{ change: "1", balance: "20" }],
+    }).balance,
+    20
+  );
+});
+
+test("withPointsMessage appends earned and total points", () => {
+  const msg = withPointsMessage("今日已签到，剩余 10 天", {
+    change: 1,
+    balance: 5,
+  });
+  assert.match(msg, /今日已签到/);
+  assert.match(msg, /本次\s*\+?1/);
+  assert.match(msg, /总积分\s*5/);
+  assert.match(msg, /剩余 10 天/);
+});
+
+test("withPointsMessage skips null point fields", () => {
+  assert.equal(
+    withPointsMessage("签到成功：获得 1 天", { change: null, balance: null }),
+    "签到成功：获得 1 天"
+  );
+  assert.match(
+    withPointsMessage("签到成功：获得 1 天", { change: 3, balance: null }),
+    /本次\s*\+?3/
+  );
+});
+
+test("interpretResponse attaches points from list", () => {
+  const r = interpretResponse(
+    200,
+    {
+      message: "Checkin! Get 1 Day",
+      list: [{ change: "2.00000000", balance: "8.00000000" }],
+    },
+    null
+  );
+  assert.equal(r.status, "success");
+  assert.equal(r.points.change, 2);
+  assert.equal(r.points.balance, 8);
+  assert.match(r.message, /本次/);
+  assert.match(r.message, /总积分/);
 });

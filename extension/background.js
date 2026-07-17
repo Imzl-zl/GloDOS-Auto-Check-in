@@ -1,10 +1,13 @@
 import {
   interpretResponse,
   notificationCopy,
+  extractPoints,
+  withPointsMessage,
 } from "./response.js";
 
 const CHECKIN_URL = "https://www.glados.vip/api/user/checkin";
 const STATUS_URL = "https://www.glados.vip/api/user/status";
+const POINTS_URL = "https://www.glados.vip/api/user/points";
 const ALARM_NAME = "glados-daily-checkin";
 const DEFAULT_HOUR = 9;
 const DEFAULT_MINUTE = 0;
@@ -64,22 +67,63 @@ async function fetchJson(url, init) {
   return { res, payload, rawText };
 }
 
-async function appendLeftDays(message) {
+async function fetchLeftDays() {
   try {
     const { res, payload } = await fetchJson(STATUS_URL, {
       method: "GET",
-      headers: {
-        accept: "application/json, text/plain, */*",
-      },
+      headers: { accept: "application/json, text/plain, */*" },
     });
-    if (!res.ok || !payload?.data) return message;
+    if (!res.ok || !payload?.data) return null;
     const left = payload.data.leftDays;
-    if (left == null) return message;
-    const days = String(left).split(".")[0];
-    return `${message}，剩余 ${days} 天`;
+    if (left == null) return null;
+    return String(left).split(".")[0];
   } catch {
-    return message;
+    return null;
   }
+}
+
+/**
+ * Fallback when checkin list has no balance.
+ * Prefer checkin list; only fill missing fields.
+ */
+async function fetchPointsFallback(existing) {
+  const points = {
+    change: existing?.change ?? null,
+    balance: existing?.balance ?? null,
+  };
+  if (points.balance != null) return points;
+
+  try {
+    const { res, payload } = await fetchJson(POINTS_URL, {
+      method: "GET",
+      headers: { accept: "application/json, text/plain, */*" },
+    });
+    if (!res.ok) return points;
+    const extra = extractPoints(payload);
+    if (points.change == null) points.change = extra.change;
+    if (points.balance == null) points.balance = extra.balance;
+  } catch {
+    // ignore points API failures
+  }
+  return points;
+}
+
+function composeMessage(baseMessage, leftDays, points) {
+  let msg = baseMessage;
+  // strip any previous points suffix from interpretResponse; rebuild with final points
+  // interpretResponse already embeds points; rebuild from status parts carefully:
+  // prefer: base without points → leftDays → points
+  // Since interpretResponse already called withPointsMessage, re-run cleanly from server-less base.
+  // Callers pass a base that may already include points; strip known point suffixes.
+  msg = String(msg || "")
+    .replace(/，本次 \+[^，]+积分/g, "")
+    .replace(/，总积分 [^，]+/g, "")
+    .replace(/，剩余 \d+ 天/g, "");
+
+  if (leftDays != null) {
+    msg = `${msg}，剩余 ${leftDays} 天`;
+  }
+  return withPointsMessage(msg, points);
 }
 
 async function performCheckin() {
@@ -93,9 +137,16 @@ async function performCheckin() {
   });
 
   const result = interpretResponse(res.status, payload, rawText);
+
   if (result.ok) {
-    result.message = await appendLeftDays(result.message);
+    const [leftDays, points] = await Promise.all([
+      fetchLeftDays(),
+      fetchPointsFallback(result.points),
+    ]);
+    result.points = points;
+    result.message = composeMessage(result.message, leftDays, points);
   }
+
   return result;
 }
 
@@ -106,6 +157,7 @@ async function saveResult(result) {
     at: new Date().toISOString(),
     message: result.message,
     serverMessage: result.serverMessage ?? null,
+    points: result.points ?? { change: null, balance: null },
     raw: result.raw,
   };
   const patch = { lastResult };
@@ -159,6 +211,7 @@ async function runCheckin(opts = {}) {
       ok: false,
       message: `网络错误: ${message}`,
       serverMessage: null,
+      points: { change: null, balance: null },
       raw: null,
     });
     notify(saved);
