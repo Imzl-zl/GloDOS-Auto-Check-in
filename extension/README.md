@@ -1,0 +1,49 @@
+# GLaDOS Auto Check-in
+
+Chrome / Edge Manifest V3 扩展：浏览器启动 + 每天 09:00 自动签到 [glados.vip](https://www.glados.vip)。
+
+## 安装
+
+1. 打开 Chrome → `chrome://extensions/`
+2. 打开右上角 **开发者模式**
+3. **加载已解压的扩展程序** → 选择本目录 `extension/`
+4. 先在浏览器登录 https://www.glados.vip （保持登录态）
+5. 点扩展图标 → **立即签到** 验证
+
+Edge 同理：`edge://extensions/`。
+
+## 行为
+
+| 触发 | 行为 |
+|------|------|
+| 安装/更新扩展 | 创建每日闹钟并尝试签到 |
+| 浏览器启动 | 尝试签到 |
+| 每天 09:00（本地时间） | 尝试签到 |
+| 弹窗「立即签到」 | 强制签到 |
+
+- 自动签到每天最多成功记一次（本地 `lastSuccessDate`）
+- 成功 / 失败都会弹桌面通知
+- **不会**读取或保存你的 Cookie 字符串；请求走浏览器会话
+
+## 权限
+
+- `https://www.glados.vip/*`：调用签到 API
+- `alarms`：每日定时
+- `notifications`：结果通知
+- `storage`：最近签到结果
+
+## 接口
+
+```
+POST https://www.glados.vip/api/user/checkin
+Content-Type: application/json;charset=UTF-8
+Body: {"token":"www.glados.vip"}
+```
+
+## 排障
+
+| 现象 | 处理 |
+|------|------|
+| 签到失败 / 未登录 | 打开 glados.vip 重新登录后再点立即签到 |
+| 没有通知 | 检查系统通知权限、Chrome 通知设置 |
+| 启动没签 | 看 popup 最近结果；当天已成功会跳过自动签到 |

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GLaDOS 签到</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="card">
+      <header>
+        <h1>GLaDOS 自动签到</h1>
+        <p class="hint">依赖浏览器已登录 glados.vip</p>
+      </header>
+
+      <section class="status">
+        <div class="row">
+          <span class="label">状态</span>
+          <span id="badge" class="badge muted">未知</span>
+        </div>
+        <div class="row">
+          <span class="label">时间</span>
+          <span id="time" class="value">—</span>
+        </div>
+        <p id="message" class="message">尚未签到</p>
+      </section>
+
+      <button id="checkinBtn" type="button">立即签到</button>
+      <p id="footer" class="footer">启动时 + 每天 09:00 自动签到</p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

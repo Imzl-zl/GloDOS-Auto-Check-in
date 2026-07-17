@@ -1,0 +1,22 @@
+# Captured traffic / secrets — never publish
+glodos.txt
+*.har
+*.HAR
+.env
+.env.*
+cookie*
+cookies*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# Logs / deps (none expected, but safe)
+node_modules/
+npm-debug.log*
+yarn-error.log*
