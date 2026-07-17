@@ -1,3 +1,5 @@
+import { badgeCopy } from "./response.js";
+
 const badgeEl = document.getElementById("badge");
 const timeEl = document.getElementById("time");
 const messageEl = document.getElementById("message");
@@ -13,12 +15,26 @@ function formatTime(iso) {
   }
 }
 
+function normalizeResult(lastResult) {
+  if (!lastResult) return null;
+  // migrate old stored results without status
+  if (!lastResult.status) {
+    if (lastResult.ok === false) return { ...lastResult, status: "error" };
+    if (/今日已签|please try tomorrow/i.test(String(lastResult.message || ""))) {
+      return { ...lastResult, status: "already" };
+    }
+    if (lastResult.ok) return { ...lastResult, status: "success" };
+  }
+  return lastResult;
+}
+
 function renderResult(lastResult, settings) {
   const hour = settings?.alarmHour ?? 9;
   const minute = String(settings?.alarmMinute ?? 0).padStart(2, "0");
   footerEl.textContent = `启动时 + 每天 ${hour}:${minute} 自动签到`;
 
-  if (!lastResult) {
+  const result = normalizeResult(lastResult);
+  if (!result) {
     badgeEl.textContent = "未知";
     badgeEl.className = "badge muted";
     timeEl.textContent = "—";
@@ -26,10 +42,11 @@ function renderResult(lastResult, settings) {
     return;
   }
 
-  badgeEl.textContent = lastResult.ok ? "成功" : "失败";
-  badgeEl.className = `badge ${lastResult.ok ? "ok" : "fail"}`;
-  timeEl.textContent = formatTime(lastResult.at);
-  messageEl.textContent = lastResult.message || "—";
+  const badge = badgeCopy(result);
+  badgeEl.textContent = badge.text;
+  badgeEl.className = `badge ${badge.className}`;
+  timeEl.textContent = formatTime(result.at);
+  messageEl.textContent = result.message || "—";
 }
 
 async function load() {
@@ -45,13 +62,10 @@ btn.addEventListener("click", async () => {
   btn.disabled = true;
   btn.textContent = "签到中…";
   try {
-    const result = await chrome.runtime.sendMessage({
+    await chrome.runtime.sendMessage({
       type: "checkin",
       force: true,
     });
-    if (result?.skipped) {
-      messageEl.textContent = result.message || "已跳过";
-    }
     await load();
   } catch (err) {
     badgeEl.textContent = "失败";

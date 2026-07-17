@@ -5,6 +5,7 @@
   --text: #e7eef7;
   --muted: #93a4b8;
   --ok: #2fbf71;
+  --already: #f0a202;
   --fail: #ef5b5b;
   --btn: #3b82f6;
   --btn-hover: #2563eb;
@@ -89,10 +90,14 @@ header h1 {
   background: color-mix(in srgb, var(--ok) 20%, transparent);
   color: var(--ok);
 }
-
 .badge.fail {
   background: color-mix(in srgb, var(--fail) 18%, transparent);
   color: var(--fail);
+}
+
+.badge.already {
+  background: color-mix(in srgb, var(--already) 20%, transparent);
+  color: var(--already);
 }
 
 .badge.muted {
