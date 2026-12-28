@@ -4,6 +4,7 @@ import {
   notificationCopy,
   badgeCopy,
   extractPoints,
+  checkedInToday,
   withPointsMessage,
 } from "../extension/response.js";
 
@@ -18,27 +19,46 @@ function test(name, fn) {
   }
 }
 
-test("Please Try Tomorrow is already, not success", () => {
-  const r = interpretResponse(200, { message: "Please Try Tomorrow", list: [] }, null);
-  assert.equal(r.status, "already");
-  assert.equal(r.ok, true);
-  assert.match(r.message, /今日已签/);
-  assert.equal(r.serverMessage, "Please Try Tomorrow");
-});
+const TODAY = "2026-07-17";
 
-test("Checkin! Get 1 Day is success", () => {
-  const r = interpretResponse(200, { message: "Checkin! Get 1 Day", list: [] }, null);
+test("code 0 with points and list is success", () => {
+  const r = interpretResponse(
+    200,
+    {
+      code: 0,
+      message: "Check-in successful",
+      points: 3,
+      today: TODAY,
+      list: [{ change: "3.00000000", balance: "12.00000000", business: `checkin:${TODAY}` }],
+    },
+    null
+  );
   assert.equal(r.status, "success");
   assert.equal(r.ok, true);
-  assert.match(r.message, /签到成功|获得|1/);
-  assert.equal(r.serverMessage, "Checkin! Get 1 Day");
+  assert.equal(r.points.change, 3);
+  assert.equal(r.points.balance, 12);
+  assert.match(r.message, /签到成功/);
+  assert.match(r.message, /本次\s*\+?3/);
+  assert.match(r.message, /总积分\s*12/);
 });
 
-test("Checkin! Get 0 day is success with zero days", () => {
-  const r = interpretResponse(200, { message: "Checkin! Get 0 day", list: [] }, null);
+test("code 0 without list takes earned points, balance stays null", () => {
+  const r = interpretResponse(200, { code: 0, points: 1.5 }, null);
   assert.equal(r.status, "success");
-  assert.equal(r.ok, true);
-  assert.equal(r.serverMessage, "Checkin! Get 0 day");
+  assert.equal(r.points.change, 1.5);
+  assert.equal(r.points.balance, null);
+});
+
+test("payload.points is earned, not balance", () => {
+  const r = interpretResponse(200, { code: 0, points: 2 }, null);
+  assert.equal(r.points.balance, null);
+});
+
+test("code -2 is auth error", () => {
+  const r = interpretResponse(200, { code: -2, message: "No permission" }, null);
+  assert.equal(r.status, "error");
+  assert.equal(r.ok, false);
+  assert.match(r.message, /No permission|登录|会话/);
 });
 
 test("401 is error", () => {
@@ -48,117 +68,105 @@ test("401 is error", () => {
   assert.match(r.message, /登录|会话|失效|未登录/);
 });
 
-test("missing message field is error (cookie likely dead)", () => {
-  const r = interpretResponse(200, { code: 0 }, null);
+test("non-zero code is error pending points check", () => {
+  const r = interpretResponse(200, { code: -1, message: "Already checked in" }, null);
+  assert.equal(r.status, "error");
+  assert.equal(r.ok, false);
+  assert.equal(r.serverMessage, "Already checked in");
+});
+
+test("empty body is error", () => {
+  const r = interpretResponse(200, null, "");
   assert.equal(r.status, "error");
   assert.equal(r.ok, false);
 });
 
-test("notification title differs for already vs success", () => {
-  const already = notificationCopy({
-    status: "already",
-    ok: true,
-    message: "今日已签到，剩余 10 天",
-  });
-  const success = notificationCopy({
-    status: "success",
-    ok: true,
-    message: "签到成功：获得 1 天，剩余 11 天",
-  });
-  const fail = notificationCopy({
-    status: "error",
-    ok: false,
-    message: "网络错误",
-  });
-
-  assert.equal(already.title, "GLaDOS 今日已签到");
-  assert.equal(success.title, "GLaDOS 签到成功");
-  assert.equal(fail.title, "GLaDOS 签到失败");
-  assert.match(already.message, /今日已签到/);
+test("checkedInToday trusts checkedIn flag", () => {
+  assert.equal(checkedInToday({ code: 0, checkedIn: true }, TODAY), true);
+  assert.equal(checkedInToday({ code: 0, checkedIn: false }, TODAY), false);
 });
 
-test("badge copy uses 今日已签 not 成功", () => {
-  assert.equal(badgeCopy({ status: "already", ok: true }).text, "今日已签");
-  assert.equal(badgeCopy({ status: "already", ok: true }).className, "already");
-  assert.equal(badgeCopy({ status: "success", ok: true }).text, "签到成功");
-  assert.equal(badgeCopy({ status: "success", ok: true }).className, "ok");
-  assert.equal(badgeCopy({ status: "error", ok: false }).text, "失败");
-  assert.equal(badgeCopy({ status: "error", ok: false }).className, "fail");
+test("checkedInToday reads checkedDates", () => {
+  assert.equal(
+    checkedInToday({ code: 0, checkedDates: ["2026-07-16", TODAY] }, TODAY),
+    true
+  );
+  assert.equal(
+    checkedInToday({ code: 0, checkedDates: ["2026-07-16"] }, TODAY),
+    false
+  );
 });
 
-test("extracts change and balance from checkin list[0]", () => {
-  const points = extractPoints({
-    code: 1,
-    message: "Please Try Tomorrow",
-    list: [
+test("checkedInToday scans history rows", () => {
+  assert.equal(
+    checkedInToday(
       {
-        change: "1.00000000",
-        balance: "5.0000000000000000",
-        business: "system:checkin:2022-01-25",
+        code: 0,
+        history: [
+          { change: "2", balance: "9", business: `checkin:${TODAY}`, detail: TODAY },
+        ],
       },
-      {
-        change: "2.00000000",
-        balance: "4.0000000000000000",
-      },
-    ],
-  });
-  assert.equal(points.change, 1);
-  assert.equal(points.balance, 5);
+      TODAY
+    ),
+    true
+  );
+  // zero-change rows don't count
+  assert.equal(
+    checkedInToday(
+      { code: 0, history: [{ change: "0", business: `checkin:${TODAY}` }] },
+      TODAY
+    ),
+    false
+  );
+  // non-checkin rows don't count
+  assert.equal(
+    checkedInToday(
+      { code: 0, history: [{ change: "5", business: "exchange:shop", detail: TODAY }] },
+      TODAY
+    ),
+    false
+  );
 });
 
-test("extractPoints tolerates missing list", () => {
-  assert.deepEqual(extractPoints({ message: "Checkin! Get 1 Day" }), {
-    change: null,
-    balance: null,
-  });
+test("checkedInToday rejects non-zero code payloads", () => {
+  assert.equal(checkedInToday({ code: -2, checkedIn: true }, TODAY), false);
+  assert.equal(checkedInToday(null, TODAY), false);
+});
+
+test("extractPoints reads list rows and points balance", () => {
+  assert.deepEqual(
+    extractPoints({
+      code: 0,
+      points: 7,
+      list: [{ change: "1.00000000", balance: "7.00000000" }],
+    }),
+    { change: 1, balance: 7 }
+  );
+  assert.equal(extractPoints({ code: 0, points: 12.5 }).balance, 12.5);
   assert.deepEqual(extractPoints(null), { change: null, balance: null });
 });
 
-test("extractPoints can read total from points API payload", () => {
-  assert.equal(extractPoints({ data: { points: 12.5 } }).balance, 12.5);
-  assert.equal(extractPoints({ points: 9 }).balance, 9);
-  assert.equal(
-    extractPoints({
-      list: [{ change: "1", balance: "20" }],
-    }).balance,
-    20
-  );
-});
-
 test("withPointsMessage appends earned and total points", () => {
-  const msg = withPointsMessage("今日已签到，剩余 10 天", {
-    change: 1,
-    balance: 5,
-  });
+  const msg = withPointsMessage("今日已签到", { change: 1, balance: 5 });
   assert.match(msg, /今日已签到/);
   assert.match(msg, /本次\s*\+?1/);
   assert.match(msg, /总积分\s*5/);
-  assert.match(msg, /剩余 10 天/);
 });
 
-test("withPointsMessage skips null point fields", () => {
+test("notification and badge copy use Railgun titles", () => {
   assert.equal(
-    withPointsMessage("签到成功：获得 1 天", { change: null, balance: null }),
-    "签到成功：获得 1 天"
+    notificationCopy({ status: "already", ok: true, message: "x" }).title,
+    "Railgun 今日已签到"
   );
-  assert.match(
-    withPointsMessage("签到成功：获得 1 天", { change: 3, balance: null }),
-    /本次\s*\+?3/
+  assert.equal(
+    notificationCopy({ status: "success", ok: true, message: "x" }).title,
+    "Railgun 签到成功"
   );
-});
-
-test("interpretResponse attaches points from list", () => {
-  const r = interpretResponse(
-    200,
-    {
-      message: "Checkin! Get 1 Day",
-      list: [{ change: "2.00000000", balance: "8.00000000" }],
-    },
-    null
+  assert.equal(
+    notificationCopy({ status: "error", ok: false, message: "x" }).title,
+    "Railgun 签到失败"
   );
-  assert.equal(r.status, "success");
-  assert.equal(r.points.change, 2);
-  assert.equal(r.points.balance, 8);
-  assert.match(r.message, /本次/);
-  assert.match(r.message, /总积分/);
+  assert.equal(badgeCopy({ status: "already", ok: true }).text, "今日已签");
+  assert.equal(badgeCopy({ status: "success", ok: true }).text, "签到成功");
+  assert.equal(badgeCopy({ status: "error", ok: false }).text, "失败");
 });

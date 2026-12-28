@@ -1,6 +1,11 @@
 /**
- * Pure GLaDOS check-in response interpreter.
- * status: "success" | "already" | "error"
+ * Pure Railgun (railgun.info) check-in response interpreter.
+ * API shape: { code, message, points, today, list, streak, ... }
+ *   code === 0    → check-in succeeded
+ *   code === -2   → not logged in ("No permission")
+ *   other codes   → failure; "already checked in" is one of them and is
+ *                   disambiguated by the caller via GET /api/user/points
+ *                   (checkedIn / checkedDates), same as the web console.
  */
 
 function emptyPoints() {
@@ -20,11 +25,17 @@ function prettyNumber(n) {
   return String(n).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "");
 }
 
+function listFrom(payload) {
+  if (!payload || typeof payload !== "object") return null;
+  if (Array.isArray(payload.list)) return payload.list;
+  if (Array.isArray(payload.data?.list)) return payload.data.list;
+  return null;
+}
+
 /**
- * Pull today's earned points + total balance from checkin/points payloads.
- * Check-in response shape (observed):
- *   { message, list: [{ change, balance, business, ... }, ...] }
- * Points API is secondary; tolerate several field names.
+ * Pull today's earned points + total balance from points/history payloads.
+ * Rows look like { change, balance, business, detail }.
+ * Tolerates several field names across endpoints.
  */
 export function extractPoints(payload) {
   if (!payload || typeof payload !== "object") return emptyPoints();
@@ -32,11 +43,7 @@ export function extractPoints(payload) {
   let change = null;
   let balance = null;
 
-  const list = Array.isArray(payload.list)
-    ? payload.list
-    : Array.isArray(payload.data?.list)
-      ? payload.data.list
-      : null;
+  const list = listFrom(payload);
 
   if (list && list.length > 0) {
     const first = list[0] || {};
@@ -66,6 +73,25 @@ export function extractPoints(payload) {
   }
 
   return { change, balance };
+}
+
+/**
+ * Points earned by one check-in call.
+ * On POST /user/checkin, `points` is the earned amount (NOT the balance);
+ * the balance only exists on list rows, so it stays null without a list
+ * and the caller falls back to GET /user/points.
+ */
+function extractCheckinPoints(payload) {
+  const list = listFrom(payload);
+  const first = list && list.length > 0 ? list[0] : null;
+  return {
+    change:
+      toNumber(first?.change ?? first?.points ?? first?.point) ??
+      toNumber(payload?.points),
+    balance: first
+      ? toNumber(first.balance ?? first.total ?? first.points_balance)
+      : null,
+  };
 }
 
 export function withPointsMessage(message, points) {
@@ -107,32 +133,34 @@ function successResult(message, raw, serverMessage, points = emptyPoints()) {
   };
 }
 
-function alreadyResult(message, raw, serverMessage, points = emptyPoints()) {
-  return {
-    status: "already",
-    ok: true,
-    message,
-    serverMessage,
-    points,
-    raw,
-  };
-}
+/**
+ * Does a GET /user/points payload show today (UTC+8 date key) as checked in?
+ * Mirrors the web console: checkedIn flag, checkedDates list, or a
+ * checkin history row for today.
+ */
+export function checkedInToday(payload, todayKey) {
+  if (!payload || typeof payload !== "object" || payload.code !== 0) {
+    return false;
+  }
+  if (payload.checkedIn === true) return true;
 
-function formatCheckinReward(serverMessage) {
-  const m = String(serverMessage || "");
-  // e.g. "Checkin! Get 1 Day" / "Checkin! Get 0 day"
-  const reward = m.match(/get\s+([-\d.]+)\s*days?/i);
-  if (reward) {
-    const days = reward[1];
-    if (days === "0" || days === "0.0") {
-      return `签到成功：今日奖励 0 天`;
-    }
-    return `签到成功：获得 ${days} 天`;
-  }
-  if (/checkin!/i.test(m)) {
-    return `签到成功：${m}`;
-  }
-  return m ? `签到成功：${m}` : "签到成功";
+  const dates = payload.checkedDates ?? payload.checked_dates;
+  if (Array.isArray(dates) && dates.includes(todayKey)) return true;
+
+  const rows = Array.isArray(payload.history)
+    ? payload.history
+    : Array.isArray(payload.list)
+      ? payload.list
+      : [];
+  return rows.some((e) => {
+    if (!e || typeof e !== "object") return false;
+    if (!/checkin/i.test(String(e.business || ""))) return false;
+    if (!(Number(e.change) > 0)) return false;
+    return (
+      String(e.detail || "") === todayKey ||
+      String(e.business || "").includes(todayKey)
+    );
+  });
 }
 
 export function interpretResponse(status, payload, rawText) {
@@ -140,7 +168,7 @@ export function interpretResponse(status, payload, rawText) {
 
   if (status === 401 || status === 403) {
     return errorResult(
-      "未登录或会话失效，请先打开 glados.vip 登录",
+      "未登录或会话失效，请先打开 railgun.info 登录",
       payload ?? rawText,
       null,
       points
@@ -156,47 +184,6 @@ export function interpretResponse(status, payload, rawText) {
     );
   }
 
-  // Community + real API: valid session responses include `message`.
-  // "Please Try Tomorrow" = already checked in today (NOT a fresh success).
-  // "Checkin! Get N Day" = fresh success.
-  // list[0].change / list[0].balance = earned points / total points.
-  if (payload && Object.prototype.hasOwnProperty.call(payload, "message")) {
-    const serverMessage = String(payload.message ?? "");
-
-    if (/please try tomorrow/i.test(serverMessage)) {
-      return alreadyResult(
-        withPointsMessage("今日已签到", points),
-        payload,
-        serverMessage,
-        points
-      );
-    }
-
-    if (/login|unauthorized|未登录|失效/i.test(serverMessage)) {
-      return errorResult(
-        serverMessage || "未登录或会话失效",
-        payload,
-        serverMessage,
-        points
-      );
-    }
-
-    if (
-      /checkin!/i.test(serverMessage) ||
-      /get\s+[-\d.]+\s*days?/i.test(serverMessage) ||
-      serverMessage.trim()
-    ) {
-      return successResult(
-        withPointsMessage(formatCheckinReward(serverMessage), points),
-        payload,
-        serverMessage,
-        points
-      );
-    }
-
-    return errorResult("签到响应 message 为空", payload, serverMessage, points);
-  }
-
   if (payload == null) {
     if (!rawText || !String(rawText).trim()) {
       return errorResult("签到响应为空，Cookie 可能失效", rawText);
@@ -204,10 +191,38 @@ export function interpretResponse(status, payload, rawText) {
     return errorResult(String(rawText).slice(0, 160), rawText);
   }
 
+  const code = payload.code;
+  const serverMessage =
+    payload.message != null && String(payload.message).trim()
+      ? String(payload.message).trim()
+      : null;
+
+  if (code === -2) {
+    return errorResult(
+      serverMessage || "未登录或会话失效，请先打开 railgun.info 登录",
+      payload,
+      serverMessage,
+      points
+    );
+  }
+
+  if (code === 0) {
+    const earned = extractCheckinPoints(payload);
+    const base = serverMessage ? `签到成功：${serverMessage}` : "签到成功";
+    return successResult(
+      withPointsMessage(base, earned),
+      payload,
+      serverMessage,
+      earned
+    );
+  }
+
+  // Non-zero code: may be "already checked in today". The caller confirms
+  // via GET /user/points + checkedInToday before reporting failure.
   return errorResult(
-    "签到失败：响应中无 message 字段，Cookie 可能失效",
+    serverMessage || `签到失败（code=${code}）`,
     payload,
-    null,
+    serverMessage,
     points
   );
 }
@@ -215,12 +230,12 @@ export function interpretResponse(status, payload, rawText) {
 export function notificationCopy(result) {
   const message = result?.message || "未知结果";
   if (result?.status === "already") {
-    return { title: "GLaDOS 今日已签到", message };
+    return { title: "Railgun 今日已签到", message };
   }
   if (result?.status === "success" || (result?.ok && result?.status !== "error")) {
-    return { title: "GLaDOS 签到成功", message };
+    return { title: "Railgun 签到成功", message };
   }
-  return { title: "GLaDOS 签到失败", message };
+  return { title: "Railgun 签到失败", message };
 }
 
 export function badgeCopy(result) {

@@ -1,13 +1,13 @@
-# GLaDOS Auto Check-in
+# Railgun Auto Check-in
 
-Chrome / Edge Manifest V3 扩展：浏览器启动 + 每天 09:00 自动签到 [glados.vip](https://www.glados.vip)。
+Chrome / Edge Manifest V3 扩展：浏览器启动 + 每天 09:00 自动签到 [railgun.info](https://railgun.info)。
 
 ## 安装
 
 1. 打开 Chrome → `chrome://extensions/`
 2. 打开右上角 **开发者模式**
 3. **加载已解压的扩展程序** → 选择本目录 `extension/`
-4. 先在浏览器登录 https://www.glados.vip （保持登录态）
+4. 先在浏览器登录 https://railgun.info （保持登录态）
 5. 点扩展图标 → **立即签到** 验证
 
 Edge 同理：`edge://extensions/`。
@@ -31,23 +31,28 @@ Edge 同理：`edge://extensions/`。
 
 ## 权限
 
-- `https://www.glados.vip/*`：调用签到 API
+- `https://railgun.info/*`：调用签到 API
 - `alarms`：每日定时
 - `notifications`：结果通知
 - `storage`：最近签到结果
+- `cookies`：读取 `XSRF-TOKEN`，请求头回带 `X-XSRF-TOKEN`（与网页端一致）
 
 ## 接口
 
 ```
-POST https://www.glados.vip/api/user/checkin
+POST https://railgun.info/api/user/checkin
 Content-Type: application/json;charset=UTF-8
-Body: {"token":"www.glados.vip"}
+Body: {"token":"railgun.info"}
 ```
+
+响应 `{code, message, points, today, list}`：`code===0` 成功；`code===-2` 未登录；
+其他非 0 code 由 `GET /api/user/points`（`checkedIn`/`checkedDates`）判定是否已签。
+辅助：`GET /api/user/points`、`GET /api/user/status`（`data.leftDays`）。重置时间 UTC+8 00:00。
 
 ## 排障
 
 | 现象 | 处理 |
 |------|------|
-| 签到失败 / 未登录 | 打开 glados.vip 重新登录后再点立即签到 |
+| 签到失败 / 未登录 | 打开 railgun.info 重新登录后再点立即签到 |
 | 没有通知 | 检查系统通知权限、Chrome 通知设置 |
 | 启动没签 | 看 popup 最近结果；当天已成功会跳过自动签到 |

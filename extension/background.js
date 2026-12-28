@@ -2,23 +2,24 @@ import {
   interpretResponse,
   notificationCopy,
   extractPoints,
+  checkedInToday,
   withPointsMessage,
 } from "./response.js";
 
-const CHECKIN_URL = "https://www.glados.vip/api/user/checkin";
-const STATUS_URL = "https://www.glados.vip/api/user/status";
-const POINTS_URL = "https://www.glados.vip/api/user/points";
-const ALARM_NAME = "glados-daily-checkin";
+const SITE_ORIGIN = "https://railgun.info";
+const CHECKIN_URL = `${SITE_ORIGIN}/api/user/checkin`;
+const POINTS_URL = `${SITE_ORIGIN}/api/user/points`;
+const STATUS_URL = `${SITE_ORIGIN}/api/user/status`;
+// The web console posts { token: window.location.hostname }
+const TOKEN_BODY = JSON.stringify({ token: "railgun.info" });
+const ALARM_NAME = "railgun-daily-checkin";
+const LEGACY_ALARM_NAME = "glados-daily-checkin";
 const DEFAULT_HOUR = 9;
 const DEFAULT_MINUTE = 0;
-const TOKEN_BODY = JSON.stringify({ token: "www.glados.vip" });
 
-function todayLocal() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+// Server resets the daily check-in at 00:00 UTC+8
+function todayKey() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
 function nextAlarmWhen(hour, minute) {
@@ -43,17 +44,32 @@ async function getSettings() {
 async function ensureAlarm() {
   const { alarmHour, alarmMinute } = await getSettings();
   await chrome.alarms.clear(ALARM_NAME);
+  await chrome.alarms.clear(LEGACY_ALARM_NAME);
   await chrome.alarms.create(ALARM_NAME, {
     when: nextAlarmWhen(alarmHour, alarmMinute),
     periodInMinutes: 24 * 60,
   });
 }
 
+// The site sets an XSRF-TOKEN cookie; its axios client echoes it back as
+// X-XSRF-TOKEN on every /api request. Mirror that here.
+async function xsrfToken() {
+  const cookie = await chrome.cookies.get({
+    url: SITE_ORIGIN,
+    name: "XSRF-TOKEN",
+  });
+  return cookie?.value || null;
+}
+
 async function fetchJson(url, init) {
+  const token = await xsrfToken();
+  const headers = { ...(init?.headers || {}) };
+  if (token) headers["X-XSRF-TOKEN"] = token;
   const res = await fetch(url, {
     credentials: "include",
     cache: "no-store",
     ...init,
+    headers,
   });
   const rawText = await res.text();
   let payload = null;
@@ -73,7 +89,7 @@ async function fetchLeftDays() {
       method: "GET",
       headers: { accept: "application/json, text/plain, */*" },
     });
-    if (!res.ok || !payload?.data) return null;
+    if (!res.ok || payload?.code !== 0 || !payload?.data) return null;
     const left = payload.data.leftDays;
     if (left == null) return null;
     return String(left).split(".")[0];
@@ -98,7 +114,7 @@ async function fetchPointsFallback(existing) {
       method: "GET",
       headers: { accept: "application/json, text/plain, */*" },
     });
-    if (!res.ok) return points;
+    if (!res.ok || payload?.code !== 0) return points;
     const extra = extractPoints(payload);
     if (points.change == null) points.change = extra.change;
     if (points.balance == null) points.balance = extra.balance;
@@ -126,6 +142,19 @@ function composeMessage(baseMessage, leftDays, points) {
   return withPointsMessage(msg, points);
 }
 
+async function fetchPointsState() {
+  try {
+    const { res, payload } = await fetchJson(POINTS_URL, {
+      method: "GET",
+      headers: { accept: "application/json, text/plain, */*" },
+    });
+    if (!res.ok || !payload || payload.code !== 0) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
 async function performCheckin() {
   const { res, payload, rawText } = await fetchJson(CHECKIN_URL, {
     method: "POST",
@@ -136,7 +165,30 @@ async function performCheckin() {
     body: TOKEN_BODY,
   });
 
-  const result = interpretResponse(res.status, payload, rawText);
+  let result = interpretResponse(res.status, payload, rawText);
+
+  // A non-zero code is also how the API reports "already checked in".
+  // The web console disambiguates via GET /user/points; do the same.
+  if (
+    result.status === "error" &&
+    payload &&
+    typeof payload.code === "number" &&
+    payload.code !== 0 &&
+    payload.code !== -2
+  ) {
+    const state = await fetchPointsState();
+    if (state && checkedInToday(state, todayKey())) {
+      const points = extractPoints(state);
+      result = {
+        status: "already",
+        ok: true,
+        message: withPointsMessage("今日已签到", points),
+        serverMessage: result.serverMessage,
+        points,
+        raw: payload,
+      };
+    }
+  }
 
   if (result.ok) {
     const [leftDays, points] = await Promise.all([
@@ -163,7 +215,7 @@ async function saveResult(result) {
   const patch = { lastResult };
   // both fresh success and already-checked count as "done for today"
   if (result.ok) {
-    patch.lastSuccessDate = todayLocal();
+    patch.lastSuccessDate = todayKey();
   }
   await chrome.storage.local.set(patch);
   return lastResult;
@@ -190,7 +242,7 @@ async function runCheckin(opts = {}) {
   try {
     if (!force) {
       const { lastSuccessDate } = await getSettings();
-      if (lastSuccessDate === todayLocal()) {
+      if (lastSuccessDate === todayKey()) {
         return {
           skipped: true,
           status: "already",
