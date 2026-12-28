@@ -5,6 +5,10 @@ import {
   checkedInToday,
   withPointsMessage,
 } from "./response.js";
+import {
+  refreshAccountKey,
+  SenseNovaError,
+} from "./sensenova.js";
 
 const SITE_ORIGIN = "https://railgun.info";
 const CHECKIN_URL = `${SITE_ORIGIN}/api/user/checkin`;
@@ -286,8 +290,113 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await runCheckin({ force: false });
 });
 
+// ---------------- SenseNova key refresh ----------------
+
+const SENSENOVA_JOB_KEY = "sensenovaJob";
+const SENSENOVA_KEYS_KEY = "sensenovaKeys";
+const SENSENOVA_ACCOUNTS_KEY = "sensenovaAccounts";
+
+async function setSensenovaJob(patch) {
+  const job = (await chrome.storage.local.get(SENSENOVA_JOB_KEY))[SENSENOVA_JOB_KEY] || {};
+  await chrome.storage.local.set({
+    [SENSENOVA_JOB_KEY]: { ...job, ...patch },
+  });
+}
+
+async function recordSensenovaResult(entry) {
+  const data = await chrome.storage.local.get(SENSENOVA_KEYS_KEY);
+  const map = data[SENSENOVA_KEYS_KEY] || {};
+  map[entry.account] = {
+    phone: entry.phone,
+    status: entry.status,
+    key: entry.key || null,
+    message: entry.message || null,
+    at: new Date().toISOString(),
+  };
+  await chrome.storage.local.set({ [SENSENOVA_KEYS_KEY]: map });
+}
+
+async function runSensenovaRefresh(accounts, password, persistAccounts = true) {
+  const results = [];
+  if (persistAccounts) {
+    await chrome.storage.local.set({ [SENSENOVA_ACCOUNTS_KEY]: accounts });
+  }
+  await setSensenovaJob({
+    status: "running",
+    total: accounts.length,
+    done: 0,
+    results,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+  });
+
+  for (const acc of accounts) {
+    const entry = { phone: acc.phone, account: acc.account, status: "pending" };
+    results.push(entry);
+    await setSensenovaJob({ results: [...results] });
+    try {
+      const r = await refreshAccountKey({
+        ...acc,
+        password: acc.password || password,
+      });
+      entry.status = "ok";
+      entry.key = r.key;
+      entry.deleted = r.deleted;
+    } catch (err) {
+      entry.status = "error";
+      entry.message =
+        err instanceof SenseNovaError
+          ? `${err.reason ? `[${err.reason}] ` : ""}${err.message}`
+          : err?.message || String(err);
+    }
+    await recordSensenovaResult(entry);
+    await setSensenovaJob({ done: results.filter((r) => r.status !== "pending").length, results: [...results] });
+  }
+
+  const okCount = results.filter((r) => r.status === "ok").length;
+  await setSensenovaJob({
+    status: "done",
+    finishedAt: new Date().toISOString(),
+  });
+  chrome.notifications.create(`sensenova-${Date.now()}`, {
+    type: "basic",
+    iconUrl: "icons/icon128.png",
+    title: "SenseNova Key 刷新完成",
+    message: `${okCount}/${results.length} 个账户成功`,
+    priority: 1,
+  });
+  return { okCount, total: results.length, results };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.type !== "checkin") {
+  if (!message || typeof message !== "object") return false;
+
+  if (message.type === "sensenova-refresh") {
+    const accounts = Array.isArray(message.accounts) ? message.accounts : [];
+    const password = String(message.password || "");
+    if (!accounts.length || !password) {
+      sendResponse({ ok: false, message: "缺少账户列表或密码" });
+      return false;
+    }
+    // read-modify-write guard: refuse to start a second concurrent job
+    chrome.storage.local
+      .get(SENSENOVA_JOB_KEY)
+      .then((data) => {
+        const job = data[SENSENOVA_JOB_KEY];
+        if (job?.status === "running") {
+          sendResponse({ ok: false, message: "已有任务进行中" });
+          return;
+        }
+        runSensenovaRefresh(accounts, password, message.persistAccounts !== false)
+          .then((r) => sendResponse({ ok: true, ...r }))
+          .catch((err) =>
+            sendResponse({ ok: false, message: err?.message || String(err) })
+          );
+      });
+    return true;
+  }
+
+  if (message.type !== "checkin") {
     return false;
   }
   runCheckin({ force: Boolean(message.force) })

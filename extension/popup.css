@@ -29,13 +29,14 @@
 
 body {
   margin: 0;
-  min-width: 280px;
+  min-width: 480px;
+  max-width: 560px;
   background: var(--bg);
   color: var(--text);
 }
 
 .card {
-  padding: 14px 14px 12px;
+  padding: 18px 18px 14px;
 }
 
 header h1 {
@@ -51,6 +52,328 @@ header h1 {
   font-size: 11px;
   line-height: 1.4;
 }
+
+/* ---- SenseNova section ---- */
+.sn-card {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.sn-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.sn-toolbar .sn-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+}
+
+.sn-all {
+  flex-shrink: 0;
+  width: auto;
+  padding: 9px 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.sn-label {
+  display: block;
+  margin: 10px 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.sn-textarea,
+.sn-input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.5 ui-monospace, Consolas, monospace;
+  resize: vertical;
+}
+
+.sn-input {
+  font-family: inherit;
+}
+
+.sn-textarea:focus,
+.sn-input:focus {
+  outline: 2px solid color-mix(in srgb, var(--btn) 50%, transparent);
+  outline-offset: 1px;
+}
+
+.sn-status {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.sn-list-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sn-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.sn-search {
+  width: 150px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.sn-search::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.sn-add {
+  width: auto;
+  padding: 3px 10px;
+  font-size: 11px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+.sn-add:hover {
+  color: var(--text);
+  border-color: var(--btn);
+}
+
+.sn-import {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sn-import summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.sn-import .sn-textarea {
+  margin-top: 6px;
+}
+
+.sn-import button {
+  width: auto;
+  margin-top: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+
+.sn-rows {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sn-row {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sn-row-fields {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr 0.9fr;
+  gap: 8px;
+  align-items: center;
+}
+
+.sn-result {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.sn-tip {
+  margin: 8px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.sn-field-wrap {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.sn-field-wrap .sn-field {
+  width: 100%;
+  padding-right: 26px;
+}
+
+.sn-fcopy {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 3px 5px;
+  cursor: pointer;
+  display: inline-flex;
+  opacity: 0.55;
+}
+
+.sn-fcopy:hover {
+  opacity: 1;
+  color: var(--btn);
+}
+
+.sn-field {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
+}
+
+.sn-field:focus {
+  outline: 2px solid color-mix(in srgb, var(--btn) 50%, transparent);
+  outline-offset: 1px;
+}
+
+.sn-field.sn-pw {
+  font-family: inherit;
+}
+
+.sn-del {
+  width: auto;
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.sn-del:hover {
+  color: var(--fail);
+}
+
+.sn-row-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.sn-copy-btn {
+  width: auto;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 11px;
+  padding: 4px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sn-copy-btn:hover {
+  border-color: var(--btn);
+  color: var(--btn);
+}
+
+.sn-row-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sn-refresh {
+  width: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  padding: 4px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sn-refresh:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--btn) 18%, transparent);
+}
+
+.sn-refresh:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.sn-phone {
+  font-weight: 600;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+}
+
+.sn-key {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  border-radius: 7px;
+  padding: 7px 10px;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+}
+
+.sn-key:hover {
+  outline: 1px solid var(--border);
+}
+
+.sn-meta {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.sn-err {
+  color: var(--fail);
+  font-size: 11px;
+  word-break: break-word;
+}
+
 
 .status {
   margin: 12px 0;

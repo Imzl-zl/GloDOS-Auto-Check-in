@@ -20,3 +20,7 @@ Desktop.ini
 node_modules/
 npm-debug.log*
 yarn-error.log*
+
+# Local account credentials export — never commit
+请求.txt
+accounts_import.txt
