@@ -36,54 +36,6 @@
       <button id="checkinBtn" type="button">立即签到</button>
       <p id="footer" class="footer">启动时 + 每天 09:00 自动签到</p>
     </main>
-
-    <main class="card sn-card">
-      <header>
-        <h1>SenseNova Key 管理</h1>
-        <p class="hint">登录 → 清空旧 Key → 创建新 Key，按手机号对照展示</p>
-      </header>
-
-      <div class="sn-toolbar">
-        <input
-          id="snPassword"
-          class="sn-input"
-          type="password"
-          autocomplete="off"
-          placeholder="统一密码（账户未单独设密码时使用）"
-        />
-        <button id="snAllBtn" type="button" class="sn-all">一键刷新全部</button>
-      </div>
-
-      <div class="sn-list-head">
-        <span>账户（手机号 / 账户名 / 密码可选）</span>
-        <span class="sn-head-actions">
-          <input
-            id="snSearch"
-            class="sn-input sn-search"
-            type="search"
-            placeholder="搜索手机号 / 账户名"
-            autocomplete="off"
-          />
-          <button id="snAddBtn" type="button" class="sn-add">+ 新增账户</button>
-        </span>
-      </div>
-      <div id="snRows" class="sn-rows"></div>
-      <p class="sn-tip">字段右侧图标可复制手机号 / 账户名 / 密码；Key 点「复制 Key」</p>
-
-      <details class="sn-import">
-        <summary>批量导入账户</summary>
-        <textarea
-          id="snImport"
-          class="sn-textarea"
-          rows="4"
-          spellcheck="false"
-          placeholder="153xxxxxxxx&#10;account_name&#10;&#10;167xxxxxxxx&#10;another_account"
-        ></textarea>
-        <button id="snImportBtn" type="button">导入到列表</button>
-      </details>
-
-      <p id="snStatus" class="sn-status"></p>
-    </main>
     <script type="module" src="popup.js"></script>
   </body>
 </html>
